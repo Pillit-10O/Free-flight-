@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#071321">
+<title>FREEFLIGHT 3D</title>
+<style>
+:root{--cyan:#67d8ff;--panel:rgba(5,17,31,.78);--line:rgba(125,205,255,.24)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#06111d;color:#eaf7ff;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}button,input{font:inherit}button{color:#eaf7ff;background:linear-gradient(135deg,rgba(29,73,105,.9),rgba(10,29,49,.94));border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-weight:700;letter-spacing:.04em}
+button:active{transform:scale(.98)}button.primary{background:linear-gradient(135deg,#138fbd,#075477);border-color:#62d7ff}
+#overlay{position:fixed;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.screen{pointer-events:auto;width:min(92vw,560px);max-height:90dvh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,rgba(6,22,39,.94),rgba(5,14,26,.86));box-shadow:0 24px 80px #0009;backdrop-filter:blur(16px)}
+h1{font-size:clamp(32px,8vw,54px);line-height:.95;margin:0 0 8px;letter-spacing:.09em}h1 span{color:var(--cyan)}.eyebrow{font-size:11px;letter-spacing:.22em;color:#8ecce9;font-weight:800}.sub{color:#a9c3d6;line-height:1.5;margin:8px 0 22px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.aircraft-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:15px 0}.aircraft{padding:12px;text-align:left;min-height:68px}.aircraft.selected{border-color:var(--cyan);box-shadow:inset 0 0 0 1px #67d8ff55;background:#0d3851}.aircraft small{display:block;color:#9cb9cb;font-weight:500;margin-top:4px}.setting{margin:16px 0;color:#b9d2e1;font-size:13px}.setting input{width:100%;accent-color:#43c8f4}.hidden{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);display:none}
+.hudtop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.readout{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;backdrop-filter:blur(10px);min-width:92px}.readout b{font-size:19px;display:block;font-variant-numeric:tabular-nums}.readout small{font-size:9px;letter-spacing:.15em;color:#8db6cc}.hudbuttons{display:flex;gap:7px;pointer-events:auto}.hudbuttons button{padding:9px 11px;font-size:11px}.hudbottom{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:14px;right:14px;display:flex;justify-content:space-between;align-items:end;gap:10px}.hint{font-size:10px;color:#d5efff;background:#061522a8;border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:58%;line-height:1.4}.crosshair{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);opacity:.5}.crosshair:before,.crosshair:after{content:"";position:absolute;background:#bceeff}.crosshair:before{left:12px;top:0;width:1px;height:26px}.crosshair:after{top:12px;left:0;height:1px;width:26px}
+#touchpad{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);width:150px;height:70px;border:1px solid #8bdfff55;border-radius:18px;background:#061b2c66;pointer-events:auto;display:none;align-items:center;justify-content:center;color:#bfeeff;font-size:11px;letter-spacing:.1em}
+#toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);background:#061827e8;border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:12px;display:none;z-index:5}
+@media(orientation:portrait){.screen{padding:20px}.hudbottom{align-items:end}.hint{max-width:52%}}
+</style>
+</head>
+<body>
+<div id="overlay">
+ <section class="screen" id="menu">
+  <div class="eyebrow">OPEN SKY • MOBILE FLIGHT EXPERIENCE</div>
+  <h1>FREEFLIGHT <span>3D</span></h1>
+  <p class="sub">Take the long way home. Explore a vast procedural landscape in a collection of modern fighter-inspired aircraft. No combat. Just flying.</p>
+  <div class="row"><button class="primary" id="play">ENTER FLIGHT</button><button id="settingsBtn">SETTINGS</button></div>
+  <div class="eyebrow" style="margin-top:24px">SELECT AIRCRAFT</div>
+  <div class="aircraft-list" id="aircraftList"></div>
+  <p class="sub" style="font-size:11px;margin-bottom:0">Tip: for iPhone motion controls, open this page in Safari, tap Enter Flight, then Allow Motion Access.</p>
+ </section>
+ <section class="screen hidden" id="settings">
+  <div class="eyebrow">FLIGHT CONFIGURATION</div><h1 style="font-size:34px">SETTINGS</h1>
+  <div class="setting">Tilt sensitivity <b id="sensValue">1.0×</b><input id="sensitivity" type="range" min=".4" max="2" step=".1" value="1"></div>
+  <div class="setting">Graphics quality<select id="quality" style="float:right;background:#102b40;color:white;border:1px solid var(--line);padding:5px;border-radius:7px"><option value="auto">Auto</option><option value="high">High</option><option value="low">Battery saver</option></select></div>
+  <div class="setting">Flight assist <select id="assist" style="float:right;background:#102b40;color:white;border:1px solid var(--line);padding:5px;border-radius:7px"><option value="on">On</option><option value="off">Off</option></select></div>
+  <div class="row"><button id="calibrate">CALIBRATE TILT</button><button id="backSettings">BACK</button></div>
+ </section>
+</div>
+<div id="hud">
+ <div class="hudtop">
+  <div class="readout"><small>AIRSPEED</small><b id="speed">320</b><small>KM/H</small></div>
+  <div class="readout"><small>ALTITUDE</small><b id="altitude">1,200</b><small>METRES</small></div>
+  <div class="hudbuttons"><button id="camera">CAM: CHASE</button><button id="pause">Ⅱ</button></div>
+ </div>
+ <div class="crosshair"></div>
+ <div class="hudbottom"><div class="hint" id="flightHint">Tilt to bank and pitch • Drag to steer if motion controls are unavailable</div><div class="readout"><small>AIRCRAFT</small><b id="planeName" style="font-size:13px">F-22 RAPTOR</b></div></div>
+ <div id="touchpad">DRAG TO FLY</div>
+</div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const aircraft=[
+ {name:'F-22 RAPTOR',tag:'Stealth air-dominance',shape:'raptor',span:13.6,length:19},
+ {name:'F-35 LIGHTNING II',tag:'Multirole stealth',shape:'lightning',span:10.7,length:15.7},
+ {name:'F-16 FIGHTING FALCON',tag:'Agile single-engine',shape:'falcon',span:9.9,length:15},
+ {name:'F/A-18 SUPER HORNET',tag:'Twin-engine carrier jet',shape:'hornet',span:13.6,length:18.3},
+ {name:'EUROFIGHTER TYPHOON',tag:'Canard delta-wing',shape:'typhoon',span:11,length:16},
+ {name:'SUKHOI SU-57',tag:'Stealth multirole',shape:'felon',span:14,length:20}
+];
+let selected=0,scene,camera,renderer,plane,terrain,clock=new THREE.Clock(),running=false,paused=false;
+let speed=105,alt=1200,heading=0,pitch=0,roll=0,camMode=0,sensitivity=1,assist=true;
+let orientation={beta:0,gamma:0,alpha:0},calibration={beta:0,gamma:0,alpha:0},sensorReady=false,touch={x:0,y:0,active:false},lastFrame=0;
+const overlay=$('overlay'),hud=$('hud');
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',2300)}
+function buildList(){const list=$('aircraftList');list.innerHTML='';aircraft.forEach((a,i)=>{const b=document.createElement('button');b.className='aircraft'+(i===selected?' selected':'');b.innerHTML=a.name+'<small>'+a.tag+'</small>';b.onclick=()=>{selected=i;buildList();if(plane)replacePlane()};list.appendChild(b)})}
+buildList();
+function init3D(){
+ if(renderer)return;
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x86b9d5);scene.fog=new THREE.FogExp2(0x9bbdca,.000105);
+ camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,12000);
+ renderer=new THREE.WebGLRenderer({antialias:!(/iPhone|iPad/.test(navigator.userAgent)),powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.insertBefore(renderer.domElement,document.body.firstChild);
+ scene.add(new THREE.HemisphereLight(0xc9eaff,0x344a3e,1.55));
+ const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(-900,1400,500);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-500;sun.shadow.camera.right=500;sun.shadow.camera.top=500;sun.shadow.camera.bottom=-500;scene.add(sun);
+ makeSky();terrain=makeTerrain();scene.add(terrain);makeWater();makeClouds();plane=makeAircraft(aircraft[selected]);scene.add(plane);
+ window.addEventListener('resize',resize);resize();
+}
+function resize(){if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio, $('quality').value==='low'?1:1.65))}
+function makeSky(){
+ const g=new THREE.SphereGeometry(9000,32,18);const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color(0x23618e)},horizon:{value:new THREE.Color(0xc9dce0)}},vertexShader:'varying vec3 v; void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 v; uniform vec3 top; uniform vec3 horizon; void main(){float h=smoothstep(-.08,.65,v.y);gl_FragColor=vec4(mix(horizon,top,h),1.0);}'});scene.add(new THREE.Mesh(g,m));
+ const sun=new THREE.Mesh(new THREE.SphereGeometry(34,20,16),new THREE.MeshBasicMaterial({color:0xfff1cf}));sun.position.set(-2600,2800,-6000);scene.add(sun);
+}
+function hash(x,z){let n=Math.sin(x*127.1+z*311.7)*43758.5453;return n-Math.floor(n)}
+function noise(x,z){let ix=Math.floor(x),iz=Math.floor(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);let a=hash(ix,iz),b=hash(ix+1,iz),c=hash(ix,iz+1),d=hash(ix+1,iz+1);return (a+(b-a)*fx)+((c+(d-c)*fx)-(a+(b-a)*fx))*fz}
+function fbm(x,z){let v=0,a=.55,f=.0018;for(let i=0;i<5;i++){v+=(noise(x*f,z*f)*2-1)*a;f*=2.03;a*=.49}return v}
+function heightAt(x,z){let broad=fbm(x,z),ridge=1-Math.abs(fbm(x+400,z-700));let mountains=Math.pow(Math.max(0,ridge-.28),2)*680;let valley=Math.sin(x*.0008+Math.sin(z*.0005))*55;return broad*210+mountains+valley-55}
+function makeTerrain(){
+ const group=new THREE.Group(),size=7200,segments=190,geo=new THREE.PlaneGeometry(size,size,segments,segments);geo.rotateX(-Math.PI/2);
+ const p=geo.attributes.position,colors=[],c1=new THREE.Color(0x355a48),c2=new THREE.Color(0x777e78),snow=new THREE.Color(0xe4e9e8);
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=heightAt(x,z);p.setY(i,h);let col=c1.clone().lerp(c2,THREE.MathUtils.clamp((h-160)/390,0,.75));if(h>510)col.lerp(snow,THREE.MathUtils.clamp((h-510)/240,0,1));let variation=(hash(x*.07,z*.07)-.5)*.055;col.offsetHSL(0,0,variation);colors.push(col.r,col.g,col.b)}
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;group.add(mesh);
+ // Distant mountain silhouettes extend the horizon.
+ for(let i=0;i<42;i++){let a=i/42*Math.PI*2,r=4900+hash(i,9)*800,x=Math.cos(a)*r,z=Math.sin(a)*r;let h=550+hash(i,3)*1000;let m=new THREE.Mesh(new THREE.ConeGeometry(350+hash(i,7)*400,h,7),new THREE.MeshStandardMaterial({color:0x71847f,roughness:1}));m.position.set(x,h*.42,z);m.scale.z=.8;m.rotation.y=hash(i,2)*2;group.add(m)}
+ return group;
+}
+function makeWater(){const geo=new THREE.PlaneGeometry(18000,18000);geo.rotateX(-Math.PI/2);const mat=new THREE.MeshStandardMaterial({color:0x276b83,metalness:.35,roughness:.23,transparent:true,opacity:.9});const water=new THREE.Mesh(geo,mat);water.position.y=-70;scene.add(water)}
+function makeClouds(){const group=new THREE.Group();const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,transparent:true,opacity:.72,depthWrite:false});for(let i=0;i<34;i++){const cloud=new THREE.Group();for(let j=0;j<5;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(65+hash(i,j)*70,10,8),mat);puff.position.set((j-2)*65,hash(j,i)*25,hash(i+j,2)*45);puff.scale.y=.45;cloud.add(puff)}cloud.position.set((hash(i,1)-.5)*6500,500+hash(i,4)*750,(hash(i,5)-.5)*6500);group.add(cloud)}scene.add(group)}
+function mat(color,rough=.55,metal=.45){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal})}
+function mesh(geo,material,parent,pos,rot){const m=new THREE.Mesh(geo,material);if(pos)m.position.set(...pos);if(rot)m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function makeAircraft(a){
+ const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ const paint=mat(0x65717b,.7,.55),dark=mat(0x202b34,.62,.48),edge=mat(0x9ba8ad,.48,.62),glass=new THREE.MeshPhysicalMaterial({color:0x183c52,metalness:.55,roughness:.12,clearcoat:1,clearcoatRoughness:.08,transparent:true,opacity:.88});
+ // Fuselage assembled from a smooth loft, with changing cross sections.
+ const sections=[[-8.8,.08,.12],[-7.5,.34,.32],[-5.5,.53,.47],[-2.5,.67,.58],[1.8,.72,.62],[4.4,.58,.5],[6.2,.34,.32],[7.2,.04,.08]];
+ const verts=[],indices=[],radial=18;
+ sections.forEach(([z,w,h],k)=>{for(let j=0;j<radial;j++){let t=j/radial*Math.PI*2;verts.push(Math.cos(t)*w,Math.sin(t)*h,z)}});
+ for(let k=0;k<sections.length-1;k++)for(let j=0;j<radial;j++){let n=k*radial+j,n2=k*radial+(j+1)%radial;indices.push(n,n2,n+radial,n2,n2+radial,n+radial)}
+ const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));fg.setIndex(indices);fg.computeVertexNormals();mesh(fg,paint,body);
+ // Swept wings: custom tapered planform, thickened using a shaped top and underside.
+ function wing(points,thick,material){const shape=new THREE.Shape();shape.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)shape.lineTo(points[i][0],points[i][1]);shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:thick,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.07,bevelThickness:.06});g.translate(0,0,-thick/2);mesh(g,material,body)}
+ let wingPts;
+ if(a.shape==='raptor'||a.shape==='felon')wingPts=[[0,-2.6],[2.0,-2.0],[6.6,2.5],[6.9,3.25],[2.3,2.35],[0,2.2]];
+ else if(a.shape==='typhoon')wingPts=[[0,-2.8],[1.4,-1.9],[5.8,2.5],[5.2,3.1],[1.4,2.5],[0,2.2]];
+ else wingPts=[[0,-2.7],[1.8,-2.2],[6.4,1.9],[6.9,2.65],[2.0,2.35],[0,2.2]];
+ wing(wingPts.map(p=>[-p[0],p[1]]),.24,paint);wing(wingPts,.24,paint);
+ // Leading-edge root extensions and tailplanes.
+ wing([[-.2,3.1],[-1.1,1.3],[-2.3,1.6],[-.9,4.0]],.16,dark);wing([[-.2,3.1],[-1.1,1.3],[-2.3,1.6],[-.9,4.0]],.16,dark);
+ const tail=[[-.2,4.2],[1.1,4.0],[3.5,6.25],[.9,5.9]];wing(tail,.18,dark);wing(tail.map(p=>[-p[0],p[1]]),.18,dark);
+ // Vertical stabilisers, canted on stealth designs.
+ for(const s of [-1,1]){const fin=new THREE.Shape();fin.moveTo(s*.65,4.0);fin.lineTo(s*2.5,5.8);fin.lineTo(s*2.2,7.0);fin.lineTo(s*.72,6.2);fin.closePath();const g=new THREE.ExtrudeGeometry(fin,{depth:.12,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:1});g.translate(0,0,-.06);mesh(g,dark,body,[0,.45,0],[s*.18,0,0])}
+ // Cockpit canopy and rim.
+ const canopy=mesh(new THREE.SphereGeometry(1,20,14),glass,body,[0,.55,-3.45]);canopy.scale.set(.52,.38,1.72);
+ const rim=mesh(new THREE.TorusGeometry(.48,.035,8,24),edge,body,[0,.58,-3.35],[Math.PI/2,0,0]);rim.scale.set(1,.5,1.7);
+ // Engine nacelles, exhaust rings and dark openings.
+ const engines=(a.shape==='falcon'||a.shape==='lightning')?1:2;
+ for(let i=0;i<engines;i++){let x=engines===1?0:(i===0?-.48:.48);mesh(new THREE.CylinderGeometry(.27,.34,2.25,16,1,true),dark,body,[x,-.03,6.05],[Math.PI/2,0,0]);mesh(new THREE.TorusGeometry(.29,.055,8,20),edge,body,[x,-.03,7.08],[Math.PI/2,0,0]);mesh(new THREE.CircleGeometry(.24,16),mat(0x090f14,.35,.3),body,[x,-.03,7.1],[0,0,0])}
+ // Intakes and subtle intake lips.
+ for(const s of [-1,1]){mesh(new THREE.BoxGeometry(.62,.34,.82),dark,body,[s*.72,-.18,1.6]);mesh(new THREE.BoxGeometry(.68,.055,.88),edge,body,[s*.72,.02,1.58]);}
+ // Control surfaces, panel seams and wingtip lights.
+ for(const s of [-1,1]){
+  const flap=mesh(new THREE.BoxGeometry(1.55,.035,.34),dark,body,[s*4.15,.17,1.72]);flap.rotation.y=s*-.08;
+  mesh(new THREE.SphereGeometry(.085,8,8),new THREE.MeshBasicMaterial({color:s===1?0x28ff80:0xff3c38}),body,[s*6.5,.08,2.55]);
+  for(let j=0;j<3;j++){const line=mesh(new THREE.BoxGeometry(.018,.012,1.7),edge,body,[s*(2.4+j*.55),.145,.45]);line.rotation.y=s*.42}
+ }
+ // Landing gear struts and wheels, visible at low speed only.
+ const gear=new THREE.Group();body.add(gear);
+ for(const x of [-.7,.7]){mesh(new THREE.CylinderGeometry(.045,.055,.8,8),edge,gear,[x,-.62,-.6]);mesh(new THREE.CylinderGeometry(.18,.18,.12,12),dark,gear,[x,-1.0,-.6],[0,0,Math.PI/2])}
+ mesh(new THREE.CylinderGeometry(.04,.05,.6,8),edge,gear,[0,-.48,-5.1]);mesh(new THREE.CylinderGeometry(.12,.12,.1,12),dark,gear,[0,-.77,-5.1],[0,0,Math.PI/2]);
+ gear.visible=false;root.userData.gear=gear;root.userData.body=body;root.userData.engines=engines;
+ root.scale.setScalar(.9);return root;
+}
+function replacePlane(){const old=plane;plane=makeAircraft(aircraft[selected]);scene.add(plane);if(old){scene.remove(old);old.traverse(o=>{if(o.geometry)o.geometry.dispose()})}$('planeName').textContent=aircraft[selected].name}
+function startGame(){init3D();overlay.classList.add('hidden');$('menu').classList.add('hidden');$('settings').classList.add('hidden');hud.style.display='block';running=true;paused=false;$('pause').textContent='Ⅱ';$('planeName').textContent=aircraft[selected].name;requestAnimationFrame(loop);requestMotion()}
+async function requestMotion(){
+ if(!('DeviceOrientationEvent'in window)){toast('Motion sensors unavailable — use drag controls');$('touchpad').style.display='flex';return}
+ try{if(typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw Error('permission denied')}
+ window.addEventListener('deviceorientation',e=>{if(e.beta==null||e.gamma==null)return;orientation={beta:e.beta,gamma:e.gamma,alpha:e.alpha||0};sensorReady=true},{passive:true});toast('Tilt controls enabled — hold phone comfortably');$('touchpad').style.display='none';
+ }catch(e){toast('Motion access not enabled — drag controls active');$('touchpad').style.display='flex'}
+}
+function calibrate(){calibration={...orientation};toast('Tilt controls calibrated')}
+$('play').onclick=startGame;
+$('settingsBtn').onclick=()=>{$('menu').classList.add('hidden');$('settings').classList.remove('hidden')};
+$('backSettings').onclick=()=>{$('settings').classList.add('hidden');$('menu').classList.remove('hidden')};
+$('sensitivity').oninput=e=>{sensitivity=+e.target.value;$('sensValue').textContent=sensitivity.toFixed(1)+'×'};
+$('calibrate').onclick=calibrate;$('quality').onchange=resize;
+$('camera').onclick=()=>{camMode=(camMode+1)%3;$('camera').textContent=['CAM: CHASE','CAM: CLOSE','CAM: COCKPIT'][camMode]};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶':'Ⅱ';if(!paused){clock.getDelta();requestAnimationFrame(loop)}else toast('Flight paused')};
+$('touchpad').addEventListener('pointerdown',e=>{touch.active=true;touch.x=e.clientX;touch.y=e.clientY;$('touchpad').setPointerCapture(e.pointerId)});
+$('touchpad').addEventListener('pointermove',e=>{if(touch.active){touch.x=e.clientX;touch.y=e.clientY;const r=$('touchpad').getBoundingClientRect();touch.tx=THREE.MathUtils.clamp((e.clientX-r.left-r.width/2)/(r.width/2),-1,1);touch.ty=THREE.MathUtils.clamp((e.clientY-r.top-r.height/2)/(r.height/2),-1,1)}});
+$('touchpad').addEventListener('pointerup',()=>{touch.active=false;touch.tx=0;touch.ty=0});
+function loop(){
+ if(!running||paused)return;requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);
+ let targetRoll=0,targetPitch=0;
+ if(sensorReady){const g=orientation.gamma-calibration.gamma,b=orientation.beta-calibration.beta;targetRoll=THREE.MathUtils.clamp(g/32,-1,1)*.68*sensitivity;targetPitch=THREE.MathUtils.clamp(b/35,-1,1)*.48*sensitivity}
+ else{targetRoll=(touch.tx||0)*.65;targetPitch=-(touch.ty||0)*.45}
+ roll=THREE.MathUtils.damp(roll,targetRoll,2.7,dt);pitch=THREE.MathUtils.damp(pitch,targetPitch,2.3,dt);
+ if(assist){heading+=Math.sin(roll)*.38*dt;pitch=THREE.MathUtils.clamp(pitch,-.58,.58)}
+ plane.rotation.order='YXZ';plane.rotation.y=heading;plane.rotation.x=pitch;plane.rotation.z=-roll;
+ speed=THREE.MathUtils.damp(speed,105+Math.max(0,-pitch)*16,0.35,dt);
+ const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));plane.position.addScaledVector(forward,speed*dt*.85);
+ alt=Math.max(110,alt+Math.sin(pitch)*speed*dt*.34);plane.position.y=alt-1200;
+ // Keep the landscape centred around the aircraft for effectively endless flight.
+ terrain.position.x=Math.round(plane.position.x/7200)*7200;terrain.position.z=Math.round(plane.position.z/7200)*7200;
+ if(plane.position.y<heightAt(plane.position.x-terrain.position.x,plane.position.z-terrain.position.z)+30){plane.position.y=heightAt(plane.position.x-terrain.position.x,plane.position.z-terrain.position.z)+30;alt=plane.position.y+1200}
+ const back=camMode===0?new THREE.Vector3(0,5,-18):camMode===1?new THREE.Vector3(0,2.2,-9):new THREE.Vector3(0,.62,-2.3);
+ if(camMode===2){camera.position.copy(plane.position).add(new THREE.Vector3(0,.65,0).applyEuler(plane.rotation));camera.quaternion.copy(plane.quaternion)}
+ else{const desired=back.applyEuler(plane.rotation).add(plane.position);camera.position.lerp(desired,1-Math.exp(-3.6*dt));const look=plane.position.clone().add(new THREE.Vector3(0,0,22).applyEuler(plane.rotation));camera.lookAt(look)}
+ $('speed').textContent=Math.round(speed*3.6).toString();$('altitude').textContent=Math.round(alt).toLocaleString('en-AU');renderer.render(scene,camera);
+}
+$('pause').addEventListener('contextmenu',e=>e.preventDefault());
+})();
+</script>
+</body>
+</html>
